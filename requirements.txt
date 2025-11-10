@@ -1,0 +1,8 @@
+praw==7.8.1
+requests==2.32.3
+pandas==2.2.3
+python-dotenv==1.0.1
+tqdm==4.66.4
+beautifulsoup4==4.12.3
+configparser
+sys
