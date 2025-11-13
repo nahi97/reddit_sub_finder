@@ -55,6 +55,7 @@ print(f"📊 Min subscribers: {MIN_SUBSCRIBERS:,}")
 
 # 🚫 Forbidden patterns (surveys explicitly banned)
 FORBIDDEN_PATTERNS = [
+    # Original patterns
     r"no\s+surveys?",
     r"no\s+(external\s+)?links?",
     r"self[- ]?promotion\s+(is\s+)?not\s+allowed",
@@ -67,10 +68,23 @@ FORBIDDEN_PATTERNS = [
     r"no\s+spam",
     r"no\s+solicitation",
     r"posts\s+will\s+be\s+removed",
+    # Team feedback additions
+    r"surveys?\s+go\s+only\s+in\s+(the\s+)?weekly\s+thread",
+    r"contact\s+mods?\s+before\s+posting\s+surveys?",
+    r"no\s+(google\s+form|qualtrics)\s+links?",
+    r"no\s+market\s+research",
+    r"survey\s+posts?\s+auto[- ]?removed",
+    r"text[- ]?only",
+    r"survey\s+links?\s+banned",
+    r"participant\s+recruitment\s+not\s+allowed",
+    # Proximity-based patterns (survey/study near banned words)
+    r"(survey|study|questionnaire).{0,20}(removed|banned|not\s+allowed|prohibited)",
+    r"(removed|banned|not\s+allowed|prohibited).{0,20}(survey|study|questionnaire)",
 ]
 
 # ✅ Strong positive indicators (explicitly welcoming)
 ALLOWED_PATTERNS = [
+    # Original patterns
     r"survey\s+exchange",
     r"take\s+my\s+survey",
     r"academic\s+(study|research)",
@@ -82,10 +96,23 @@ ALLOWED_PATTERNS = [
     r"research\s+(welcome|allowed|encouraged)",
     r"academic\s+(surveys?|research)\s+(ok|allowed|welcome)",
     r"feel\s+free\s+to\s+(post|share)\s+(surveys?|research)",
+    # Team feedback additions
+    r"survey\s+flair\s+available",
+    r"survey\s+megathread",
+    r"post\s+your\s+study",
+    r"participants?\s+wanted",
+    r"(student|grad|phd)\s+surveys?\s+allowed",
+    r"irb[- ]?approved\s+study\s+welcome",
+    r"weekly\s+survey\s+post",
+    r"(qualtrics|typeform)\s+allowed",
+    # Proximity-based patterns (survey/study near positive words)
+    r"(survey|study|questionnaire).{0,20}(allowed|welcome|encouraged|permitted)",
+    r"(allowed|welcome|encouraged|permitted).{0,20}(survey|study|questionnaire)",
 ]
 
 # 🟡 Positive indicators (likely welcoming but not explicit)
 POSITIVE_INDICATORS = [
+    # Original patterns
     r"community\s+(discussion|research)",
     r"open\s+discussion",
     r"share\s+your\s+(thoughts|experience|opinion)",
@@ -105,6 +132,25 @@ POSITIVE_INDICATORS = [
     r"data\s+collection",
     r"graduate\s+(student|research)",
     r"phd\s+(student|research)",
+    # Team feedback additions
+    r"help\s+my\s+thesis",
+    r"dissertation\s+participants?",
+    r"graduate\s+research",
+    r"participant\s+call",
+    r"survey\s+request",
+    r"study\s+recruitment",
+    r"looking\s+for\s+(respondents?|volunteers?)",
+    r"research\s+participation\s+thread",
+    r"mod[- ]?approved\s+survey",
+]
+
+# 🔄 Conditional patterns (require follow-up action)
+CONDITIONAL_PATTERNS = [
+    r"surveys?\s+allowed\s+with\s+mod\s+approval",
+    r"post\s+only\s+in\s+weekly\s+survey\s+thread",
+    r"contact\s+moderators?\s+first",
+    r"surveys?\s+permitted\s+with\s+permission",
+    r"mod\s+approval\s+required",
 ]
 
 # 🎯 Topic relevance keywords
@@ -127,13 +173,15 @@ SPECIFIC_TARGETS = [
 
 
 def enhanced_classification(text: str):
-    """Enhanced classification with more nuanced categories."""
+    """Enhanced classification with more nuanced categories including conditional approval."""
     text = text.lower()
     
     if any(re.search(p, text) for p in FORBIDDEN_PATTERNS):
         return "Forbidden"
     if any(re.search(p, text) for p in ALLOWED_PATTERNS):
         return "Allowed"
+    if any(re.search(p, text) for p in CONDITIONAL_PATTERNS):
+        return "Conditional_Approval"
     if any(re.search(p, text) for p in POSITIVE_INDICATORS):
         return "Likely_Allowed"
     return "Neutral"
@@ -149,7 +197,7 @@ def get_min_subscribers(status):
     """Different thresholds based on how survey-friendly they are."""
     if status == "Allowed":
         return 1000    # Lower bar for explicitly welcoming subs
-    elif status == "Likely_Allowed":
+    elif status in ["Likely_Allowed", "Conditional_Approval"]:
         return 2500    # Medium bar for potentially friendly
     else:
         return MIN_SUBSCRIBERS   # Keep high bar for neutral/unknown
@@ -345,6 +393,14 @@ def main():
         else:
             print("   None found")
         
+        print(f"\n🔄 CONDITIONAL_APPROVAL subreddits (contact mods first):")
+        conditional = df[df['status'] == 'Conditional_Approval'].head(10)
+        if len(conditional) > 0:
+            for _, row in conditional.iterrows():
+                print(f"  • r/{row['name']} ({row['subscribers']:,} subs) {'🎯' if row['relevant'] else ''} - CONTACT MODS")
+        else:
+            print("   None found")
+        
         print(f"\n🟡 LIKELY_ALLOWED subreddits:")
         likely = df[df['status'] == 'Likely_Allowed'].head(10)
         if len(likely) > 0:
@@ -370,6 +426,7 @@ def main():
     # Final summary
     print(f"\n📈 SUMMARY:")
     print(f"   🟢 Confirmed good: {len(df[df['status'] == 'Allowed'])}")
+    print(f"   🔄 Conditional (contact mods): {len(df[df['status'] == 'Conditional_Approval'])}")
     print(f"   🟡 Likely good: {len(df[df['status'] == 'Likely_Allowed'])}")
     print(f"   📋 Need manual review: {len(df[df['status'] == 'Neutral'])}")
     print(f"   🔴 Forbidden: {len(df[df['status'] == 'Forbidden'])}")
@@ -382,9 +439,10 @@ if __name__ == "__main__":
         print("\n🎉 Script completed successfully!")
         print("\n💡 NEXT STEPS:")
         print("   1. Review 'Allowed' subreddits - start posting there!")
-        print("   2. Manually check 'Likely_Allowed' subreddit rules")
-        print("   3. Check rules for top 'Neutral' subreddits marked as relevant")
-        print("   4. Consider reaching out to moderators for promising communities")
+        print("   2. Contact moderators for 'Conditional_Approval' subreddits")
+        print("   3. Manually check 'Likely_Allowed' subreddit rules")
+        print("   4. Check rules for top 'Neutral' subreddits marked as relevant")
+        print("   5. Consider reaching out to moderators for promising communities")
         
     except KeyboardInterrupt:
         print("\n⏹️ Script interrupted by user")
